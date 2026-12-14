@@ -94,7 +94,7 @@ td.no{color:var(--mute)}
 #camw .cbar span{background:rgba(0,0,0,.6);color:#fff;padding:6px 10px;border-radius:4px;font-size:14px}
 #login{position:fixed;inset:0;z-index:40;background:var(--bg);display:grid;place-items:center;padding:16px}
 #login form{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:20px;width:min(100%,380px);display:grid;gap:10px}
-#login h2{margin:0}#lerr{color:var(--acc2);margin:0;font-size:14px}
+#login h2{margin:0}#login input{width:100%}#lerr{color:var(--acc2);margin:0;font-size:14px}
 #out{font-size:14px;min-height:36px;padding:4px 10px}
 .log .d{font-weight:700;font-variant-numeric:tabular-nums}
 .log .p{color:var(--ok)}.log .m{color:var(--acc2)}
@@ -207,7 +207,7 @@ const $=s=>document.querySelector(s);
 let res;const dbP=new Promise(r=>res=r);
 const downloads={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}};
 window.claude={use:async n=>n==='db'?dbP:n==='downloads'?downloads:null};
-const cfg=window.STOCK_CONFIG&&window.STOCK_CONFIG.firebase;
+const cfg=(window.STOCK_CONFIG&&window.STOCK_CONFIG.firebase)||(typeof firebaseConfig!=='undefined'?firebaseConfig:null);
 if(!cfg||!window.firebase){$('#login').hidden=false;$('#lerr').textContent='Configuratie ontbreekt (config.js) of Firebase laadt niet.'}
 else{
   firebase.initializeApp(cfg);
