@@ -92,6 +92,7 @@ td.no{color:var(--mute)}
 #camw.hit .aim{background:#3ad16f;box-shadow:0 0 18px #3ad16f}
 #camw .cbar{position:absolute;left:8px;right:8px;bottom:8px;display:flex;justify-content:space-between;gap:8px;align-items:center}
 #camw .cbar span{background:rgba(0,0,0,.6);color:#fff;padding:6px 10px;border-radius:4px;font-size:14px}
+#camz{position:absolute;top:8px;right:8px;display:flex;gap:6px}#camz button{min-width:44px;padding:6px 8px;background:rgba(0,0,0,.6);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:20px;font-weight:600}#camz button.on{background:#fff;color:#000}
 #login{position:fixed;inset:0;z-index:40;background:var(--bg);display:grid;place-items:center;padding:16px}
 #login form{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:20px;width:min(100%,380px);display:grid;gap:10px}
 #login h2{margin:0}#login input{width:100%}#lerr{color:var(--acc2);margin:0;font-size:14px}
@@ -194,7 +195,7 @@ td.no{color:var(--mute)}
     <ul id="ol" class="olist"></ul>
   </div>
 </div>
-<div id="camw" hidden><video id="vid" playsinline muted autoplay></video><div class="aim"></div><div class="cbar"><span id="camt">Richt de rode lijn op een barcode</span><button type="button" id="camx">Camera uit</button></div></div>
+<div id="camw" hidden><video id="vid" playsinline muted autoplay></video><div class="aim"></div><div id="camz" hidden></div><div class="cbar"><span id="camt">Richt de rode lijn op een barcode</span><button type="button" id="camx">Camera uit</button></div></div>
 <div id="login" hidden><form id="lf" autocomplete="on"><h2>Stock scannen</h2><p class="hint" style="margin:0;color:var(--mute)">Meld je aan met het account dat in Firebase is aangemaakt.</p><input id="lmail" type="email" autocomplete="username" placeholder="E-mail" required><input id="lpw" type="password" autocomplete="current-password" placeholder="Wachtwoord" required><button class="pri">Aanmelden</button><p id="lerr"></p></form></div>
 <script type="application/json" id="cat">{}</script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -345,12 +346,33 @@ async function camStart(before){
   if(cam)return;const w=$('#camw');before.parentNode.insertBefore(w,before);w.hidden=false;$('#camt').textContent='Camera starten…';
   if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();$('#oc').blur();
   try{
-    const Z=await loadZxb();const rd=new Z.BrowserMultiFormatReader(undefined,{delayBetweenScanAttempts:100,delayBetweenScanSuccess:100});
-    cam=await rd.decodeFromConstraints({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}},$('#vid'),r=>{if(r)onCam(r.getText())});
+    const Z=await loadZxb();const F=Z.BarcodeFormat;
+    // 2 = POSSIBLE_FORMATS, 3 = TRY_HARDER (DecodeHintType)
+    const hints=new Map([[2,[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128]],[3,true]]);
+    const rd=new Z.BrowserMultiFormatOneDReader(hints,{delayBetweenScanAttempts:80,delayBetweenScanSuccess:80});
+    cam=await rd.decodeFromConstraints({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}},$('#vid'),r=>{if(r)onCam(r.getText())});
     $('#camt').textContent='Richt de rode lijn op een barcode';
+    try{camTune()}catch(_){}
   }catch(e){cam=null;w.hidden=true;const m='Camera start niet. Geef in Safari toestemming voor de camera (aA-menu › Website-instellingen).';if(ov)ovLast(m,'','err');else say(m,'err')}
 }
 function camStop(){if(cam){try{cam.stop()}catch(_){}cam=null}$('#camw').hidden=true}
+// Zoom: kleine barcodes van verder scannen (telelens / digitale zoom van de iPhone), zodat de camera scherp kan stellen
+let camTrack=null;
+function camTune(){
+  const v=$('#vid');camTrack=v.srcObject&&v.srcObject.getVideoTracks?v.srcObject.getVideoTracks()[0]:null;
+  const zb=$('#camz');zb.innerHTML='';zb.hidden=true;if(!camTrack||!camTrack.getCapabilities)return;
+  const c=camTrack.getCapabilities()||{};const adv={};
+  if(c.focusMode&&c.focusMode.includes('continuous'))adv.focusMode='continuous';
+  if(c.zoom&&c.zoom.max>1){
+    const mx=c.zoom.max,mn=c.zoom.min||1;const lv=[1,1.5,2,3,4].filter(z=>z>=mn&&z<=mx);
+    const want=Math.min(Math.max(Number(localStorage.getItem('camZoom'))||2,mn),mx);
+    lv.forEach(z=>{const b=document.createElement('button');b.type='button';b.textContent=z+'×';b.dataset.z=z;b.addEventListener('click',()=>setZoom(z));zb.appendChild(b)});
+    zb.hidden=false;adv.zoom=want;
+  }
+  if(Object.keys(adv).length)camTrack.applyConstraints({advanced:[adv]}).then(()=>markZoom(adv.zoom)).catch(()=>{});
+}
+function setZoom(z){localStorage.setItem('camZoom',z);if(camTrack)camTrack.applyConstraints({advanced:[{zoom:z}]}).then(()=>markZoom(z)).catch(()=>{})}
+function markZoom(z){document.querySelectorAll('#camz button').forEach(b=>b.classList.toggle('on',Number(b.dataset.z)===Number(z)))}
 function onCam(t){
   const now=Date.now();
   if(t===camL&&now-camT<1500){camT=now;return}
