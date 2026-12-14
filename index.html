@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Stock scannen</title>
+<meta name="claude:search" content="Een eenvoudige stockbeheer-app die werkt met barcodes. Je scant een barcode met een handscanner of een foto; producten uit een ingebouwde productlijst worden herkend met naam, maat en prijs, en verhoogt of verlaagt daarna de stock per scan. Tabbladen voor scannen, een filterbare stocklijst met totalen en de volledige productlijst met zoeken op merk en model, zoals een eenvoudig magazijn- of voorraadprogramma.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141210,#ece8e2);--panel:light-dark(#fff,#221f1c);--line:light-dark(#d3cfc8,#3a3632);--mute:light-dark(#5e5850,#a8a097);--acc:#c8371e;--acc2:light-dark(#9e2914,#ff7a5c);--ok:light-dark(#1f6b3a,#6fd394)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;margin-bottom:16px}
+h1{font-size:40px;line-height:1.05;margin:0;font-weight:700}
+h2{font-size:20px;margin:0 0 10px}
+.tot{display:flex;gap:24px}
+.tot b{display:block;font-size:28px;line-height:1}
+.tot span{font-size:13px;color:var(--mute)}
+.scan{background:var(--ink);color:var(--bg);padding:18px;border-radius:6px}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.modes button{background:transparent;color:inherit;border:2px solid color-mix(in srgb,var(--bg) 35%,transparent);font-weight:700}
+.modes button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row>*{flex:none}
+#code{flex:1 1 240px;font-size:22px;padding:12px 14px;border-radius:4px;border:2px solid transparent;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+#code:focus{outline:none;border-color:var(--acc)}
+button,.btn{font:inherit;font-size:16px;min-height:44px;padding:8px 14px;border-radius:4px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
+.scan .btn{background:transparent;color:inherit;border-color:color-mix(in srgb,var(--bg) 35%,transparent)}
+.step{display:flex;align-items:center;gap:6px;font-size:14px}
+.step input{width:70px}
+input,select{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius:4px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.hint{font-size:13px;opacity:.75;margin:10px 0 0}
+#msg{margin-top:12px;padding:12px 14px;border-radius:4px;background:color-mix(in srgb,var(--bg) 12%,transparent);min-height:48px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+#msg.ok{border-left:6px solid #6fd394}#msg.err{border-left:6px solid var(--acc)}
+#msg button{min-height:36px;padding:4px 10px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;margin-top:16px}
+#form{border:2px solid var(--acc)}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}
+.grid label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.grid input{width:100%}
+table{width:100%;border-collapse:collapse}
+th{font-size:13px;text-align:start;color:var(--mute);font-weight:500;border-bottom:2px solid var(--ink);padding:6px 4px}
+td{border-bottom:1px solid var(--line);padding:8px 4px;vertical-align:middle}
+td.n{text-align:end;font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
+td.c{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+td.a{white-space:nowrap;text-align:end}
+td.a button{min-height:40px;min-width:40px;padding:4px 8px}
+tr.zero td.n{color:var(--acc2)}
+tr.flash{animation:fl 1.2s}
+@keyframes fl{from{background:color-mix(in srgb,var(--acc) 25%,transparent)}}
+@media(prefers-reduced-motion:reduce){tr.flash{animation:none}}
+.log{list-style:none;margin:0;padding:0;font-size:14px}
+.log li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:7px 0}
+.tabs{display:flex;gap:4px;margin-bottom:12px;border-bottom:2px solid var(--ink)}
+.tabs a{padding:10px 16px;min-height:44px;color:var(--ink);text-decoration:none;font-weight:700;border-radius:4px 4px 0 0}
+.tabs a[aria-current=page]{background:var(--ink);color:var(--bg)}
+.view>.panel:first-child{margin-top:0}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.filters input[type=search]{flex:1 1 220px}
+.filters select{flex:0 1 auto;max-width:100%}
+.chk{display:flex;align-items:center;gap:6px;font-size:15px;min-height:44px}
+.chk input{width:20px;height:20px;min-height:0}
+.sum{font-size:14px;color:var(--mute);margin:10px 0 4px}
+.sum b{color:var(--ink)}
+th.r,td.r{text-align:end}
+td.in{font-weight:700;font-size:18px}
+td.no{color:var(--mute)}
+#form{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:720px;z-index:10;border-radius:8px 8px 0 0;box-shadow:0 -8px 40px rgba(0,0,0,.35)}
+.big{width:100%;margin-bottom:10px;font-size:18px;min-height:56px}
+#ov{position:fixed;inset:0;z-index:20;background:var(--ink);color:var(--bg);overflow:auto}
+.ovin{max-width:900px;margin:0 auto;padding:16px}
+.ovh{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}.ovh h2{margin:0;font-size:28px}.ovh .sp{flex:1}
+#on{font-size:15px;opacity:.8}
+#oc{width:100%;font-size:24px;padding:14px;border-radius:4px;border:3px solid var(--acc);background:var(--bg);color:var(--ink)}
+#oc:focus{outline:none}
+.olast{margin:14px 0;padding:18px;border-radius:6px;font-size:24px;line-height:1.25;font-weight:700;background:color-mix(in srgb,var(--bg) 12%,transparent)}
+.olast small{display:block;font-size:15px;font-weight:400;opacity:.85;margin-top:4px}
+.olast.ok{background:#1f6b3a;color:#fff}.olast.unk{background:#b86a00;color:#fff}.olast.err{background:var(--acc);color:#fff}
+.olist{list-style:none;margin:0;padding:0}
+.olist li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid color-mix(in srgb,var(--bg) 20%,transparent)}
+.olist b{font-variant-numeric:tabular-nums;white-space:nowrap}.olist .u{color:#ffb44d}
+
+#camw{position:relative;margin:12px 0}
+#vid{display:block;width:100%;height:42vh;object-fit:cover;border-radius:6px;background:#000}
+#camw .aim{position:absolute;left:8%;right:8%;top:50%;height:3px;background:var(--acc);box-shadow:0 0 12px var(--acc);pointer-events:none}
+#camw.hit .aim{background:#3ad16f;box-shadow:0 0 18px #3ad16f}
+#camw .cbar{position:absolute;left:8px;right:8px;bottom:8px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+#camw .cbar span{background:rgba(0,0,0,.6);color:#fff;padding:6px 10px;border-radius:4px;font-size:14px}
+#login{position:fixed;inset:0;z-index:40;background:var(--bg);display:grid;place-items:center;padding:16px}
+#login form{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:20px;width:min(100%,380px);display:grid;gap:10px}
+#login h2{margin:0}#lerr{color:var(--acc2);margin:0;font-size:14px}
+#out{font-size:14px;min-height:36px;padding:4px 10px}
+.log .d{font-weight:700;font-variant-numeric:tabular-nums}
+.log .p{color:var(--ok)}.log .m{color:var(--acc2)}
+.pr{display:block;font-size:13px;color:var(--mute)}
+.log small{color:var(--mute);display:block}
+.empty{color:var(--mute);padding:16px 0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px}
+#q{flex:1 1 200px}
+#banner{display:none;background:var(--acc);color:#fff;padding:10px 14px;border-radius:4px;margin-bottom:12px}
+[hidden]{display:none!important}
+@media(max-width:600px){h1{font-size:32px}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td,.stack td.r,.stack td.n,.stack td.a{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5rem;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6rem;margin-inline-start:-6.5rem;color:var(--mute);font-size:13px;font-weight:400}.stack td:empty{display:none}.stack tr{border-bottom:1px solid var(--line)}.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="banner"></div>
+  <header>
+    <h1>Stock scannen</h1>
+    <div class="tot"><div><b id="tp">–</b><span>producten</span></div><div><b id="ts">–</b><span>stuks in totaal</span></div><div><b id="tv">–</b><span>aankoopwaarde</span></div></div>
+  </header>
+
+  <nav class="tabs" aria-label="Weergave"><a href="#scannen">Scannen</a><a href="#stock">Stock</a><a href="#productlijst">Productlijst</a></nav>
+
+  <div id="v-scannen" class="view">
+  <section class="scan">
+    <button id="ostart" class="pri big">Start stockopname: doorlopend scannen, elke scan +1</button>
+    <div class="modes" role="group" aria-label="Modus">
+      <button data-m="opname" aria-pressed="true">Tellen</button>
+      <button data-m="in" aria-pressed="false">Erbij +</button>
+      <button data-m="uit" aria-pressed="false">Eraf −</button>
+    </div>
+    <form id="sf" class="row" autocomplete="off">
+      <input id="code" inputmode="text" placeholder="Scan of typ barcode + Enter" aria-label="Barcode" enterkeyhint="go">
+      <label class="step" id="stepw" hidden>per scan <input id="step" type="number" min="1" value="1" inputmode="numeric"></label>
+      <button type="button" class="btn" id="camon">Camera</button>
+      <input id="cam" type="file" accept="image/*" capture="environment" hidden>
+    </form>
+    <p class="hint" id="mh">Tellen: scan een product en typ het getelde aantal. Handig voor grote hoeveelheden of om te corrigeren.</p>
+    <div id="msg"><span id="mt">Laden…</span><button id="undo" hidden>Ongedaan maken</button></div>
+  </section>
+    <section class="panel">
+      <h2>Laatste bewegingen</h2>
+      <ul class="log" id="lg"></ul>
+      <div id="le" class="empty" hidden>Nog niets gescand.</div>
+    </section>
+  </div>
+
+  <div id="v-stock" class="view" hidden>
+    <section class="panel">
+      <div class="filters">
+        <input id="q" type="search" placeholder="Zoek op naam, maat of barcode" aria-label="Zoeken in stock">
+        <select id="fb" aria-label="Merk"></select>
+        <select id="so" aria-label="Sorteren"><option value="name">Sorteer op naam</option><option value="qty-">Meeste stock eerst</option><option value="qty">Minste stock eerst</option><option value="val-">Hoogste waarde eerst</option><option value="upd-">Laatst gewijzigd</option></select>
+        <label class="chk"><input type="checkbox" id="z"> Ook stock 0</label>
+      </div>
+      <p class="sum" id="ss"></p>
+      <table class="stack"><thead><tr><th>Product</th><th>Merk</th><th>Barcode</th><th class="r">Stock</th><th class="r">Adviesprijs</th><th class="r">Aankoopwaarde</th><th></th></tr></thead><tbody id="tb"></tbody></table>
+      <div id="te" class="empty" hidden></div>
+      <div class="row" style="margin-top:12px"><button id="dl">Download CSV</button><button id="cp">Kopieer als tabel</button></div>
+    </section>
+  </div>
+
+  <div id="v-productlijst" class="view" hidden>
+    <section class="panel">
+      <div class="filters">
+        <input id="q2" type="search" placeholder="Zoek op naam, maat of barcode" aria-label="Zoeken in productlijst">
+        <select id="fb2" aria-label="Merk"></select>
+        <select id="fm2" aria-label="Model"></select>
+        <select id="fs2" aria-label="Status"><option value="">Alle producten</option><option value="in">Alleen in stock</option><option value="out">Niet in stock</option></select>
+      </div>
+      <p class="sum" id="s2"></p>
+      <table class="stack"><thead><tr><th>Product</th><th>Merk</th><th>Maat</th><th>Barcode</th><th class="r">Adviesprijs</th><th class="r">Aankoop</th><th class="r">In stock</th><th></th></tr></thead><tbody id="tc"></tbody></table>
+      <div id="ce" class="empty" hidden>Niets gevonden met deze filters.</div>
+      <div class="row" style="margin-top:12px"><button id="more" hidden>Toon meer</button></div>
+    </section>
+  </div>
+
+  <form id="form" class="panel" hidden autocomplete="off">
+    <h2 id="ft">Nieuw product</h2>
+    <p class="hint" id="fc" style="margin:0 0 10px"></p>
+    <div class="grid">
+      <label>Naam<input id="fn" required enterkeyhint="next"></label>
+      <label id="fql">Aantal<input id="fq" type="number" min="0" step="1" inputmode="numeric" required></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="pri" type="submit">Opslaan</button>
+      <button type="button" id="fx">Annuleren</button>
+      <button type="button" id="fd" hidden style="margin-inline-start:auto">Verwijderen</button>
+    </div>
+  </form>
+</div>
+<div id="ov" hidden>
+  <div class="ovin">
+    <div class="ovh"><h2>Stockopname</h2><span id="on"></span><span class="sp"></span><button id="ocam">Camera</button><button id="oundo">Laatste scan ongedaan</button><button id="odone" class="pri">Klaar</button></div>
+    <input id="oc" placeholder="Scan…" autocomplete="off" aria-label="Barcode" enterkeyhint="go">
+    <div id="olast" class="olast">Scan je eerste barcode. Het scanveld blijft actief, je hoeft niets aan te klikken.</div>
+    <ul id="ol" class="olist"></ul>
+  </div>
+</div>
+<div id="camw" hidden><video id="vid" playsinline muted autoplay></video><div class="aim"></div><div class="cbar"><span id="camt">Richt de rode lijn op een barcode</span><button type="button" id="camx">Camera uit</button></div></div>
+<div id="login" hidden><form id="lf" autocomplete="on"><h2>Stock scannen</h2><p class="hint" style="margin:0;color:var(--mute)">Meld je aan met het account dat in Firebase is aangemaakt.</p><input id="lmail" type="email" autocomplete="username" placeholder="E-mail" required><input id="lpw" type="password" autocomplete="current-password" placeholder="Wachtwoord" required><button class="pri">Aanmelden</button><p id="lerr"></p></form></div>
+<script type="application/json" id="cat">{}</script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+let res;const dbP=new Promise(r=>res=r);
+const downloads={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}};
+window.claude={use:async n=>n==='db'?dbP:n==='downloads'?downloads:null};
+const cfg=window.STOCK_CONFIG&&window.STOCK_CONFIG.firebase;
+if(!cfg||!window.firebase){$('#login').hidden=false;$('#lerr').textContent='Configuratie ontbreekt (config.js) of Firebase laadt niet.'}
+else{
+  firebase.initializeApp(cfg);
+  const auth=firebase.auth(),fs=firebase.firestore();let done=false;
+  auth.onAuthStateChanged(u=>{
+    $('#login').hidden=!!u;
+    if(u&&!done){done=true;
+      const base='u/'+u.uid+'/';const cref=fs.doc(base+'meta/catalog');
+      cref.get().then(d=>{const it=d.exists&&d.data().items;if(it&&window.__CAT)Object.assign(window.__CAT,it);else catImport(cref)}).catch(()=>{}).finally(()=>res({collection:n=>fs.collection(base+n)}));
+      const b=document.createElement('button');b.id='out';b.textContent='Afmelden';b.onclick=()=>auth.signOut().then(()=>location.reload());document.querySelector('header').appendChild(b)}
+    if(!u&&done)location.reload();
+  });
+  function catImport(cref){
+    const l=document.createElement('label');l.className='btn';l.textContent='Productlijst importeren';const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.hidden=true;l.appendChild(i);document.querySelector('header').appendChild(l);
+    i.onchange=async()=>{try{const items=JSON.parse(await i.files[0].text());if(!items||typeof items!=='object'||!Object.keys(items).length)throw 0;await cref.set({items,updated:Date.now()});location.reload()}catch(e){alert('Dit is geen geldige productlijst (catalogus.json).')}};
+  }
+  $('#lf').addEventListener('submit',e=>{e.preventDefault();$('#lerr').textContent='';
+    auth.signInWithEmailAndPassword($('#lmail').value.trim(),$('#lpw').value).catch(err=>{$('#lerr').textContent=err.code==='auth/invalid-credential'||err.code==='auth/wrong-password'?'E-mail of wachtwoord klopt niet.':'Aanmelden mislukt: '+(err.code||err.message)})});
+}
+}
+</script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CAT=window.__CAT=(()=>{try{return JSON.parse(document.getElementById('cat').textContent)}catch(_){return {}}})();
+const norm=c=>{c=c.trim();return /^\d{12}$/.test(c)?'0'+c:c};
+const eur=v=>v==null?'':'€ '+Number(v).toFixed(2).replace('.',',');
+const fromCat=code=>{const c=CAT[code];return c?{name:c[0],brand:c[1],model:c[2],size:c[3],rrp:c[4],cost:c[5]}:null};
+const idOf=code=>'c'+encodeURIComponent(code).replace(/[!*'()~%]/g,c=>c==='%'?'~':'~'+c.charCodeAt(0).toString(16));
+let db=null,ready=false,mode='opname',prods=new Map(),moves=[],last=null,form=null,busy=false,dl=null;
+const hints={snel:'Stockopname: elke scan doet +1 voor die barcode. Producten uit de productlijst worden meteen aangemaakt; een onbekende barcode vraagt enkel een naam.',opname:'Tellen: scan een product en typ het getelde aantal. Handig voor grote hoeveelheden of om te corrigeren.',in:'Erbij: elke scan telt het aantal "per scan" op. Producten uit de productlijst worden meteen aangemaakt.',uit:'Eraf: elke scan haalt het aantal "per scan" van de stock.'};
+
+function say(t,kind,undo){$('#mt').textContent=t;$('#msg').className=kind||'';$('#undo').hidden=!undo}
+function focusScan(){if(form)return;const c=$('#code');if(document.activeElement!==c)c.focus({preventScroll:true})}
+
+document.querySelectorAll('.modes button').forEach(b=>b.addEventListener('click',()=>{
+  mode=b.dataset.m;document.querySelectorAll('.modes button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  $('#stepw').hidden=mode==='opname'||mode==='snel';$('#mh').textContent=hints[mode];closeForm();focusScan();
+}));
+
+// Handscanner: tikt in het actieve veld. Elke toets buiten een invoerveld gaat naar het scanveld.
+document.addEventListener('keydown',e=>{
+  const t=e.target;if(ov){if(t!==$('#oc')&&e.key.length===1||e.key==='Enter'&&t!==$('#oc'))$('#oc').focus();return}
+  if(form||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(t.closest&&t.closest('input,select,textarea'))return;
+  if(e.key.length===1){if(view!=='scannen')location.hash='scannen',show('scannen');$('#code').focus()}
+},true);
+
+function submitScan(){const v=$('#code').value.trim();$('#code').value='';if(v)handle(v)}
+$('#sf').addEventListener('submit',e=>{e.preventDefault();submitScan()});
+$('#code').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submitScan()}});
+$('#step').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();focusScan()}});
+
+async function handle(code){
+  code=norm(code);
+  if(!db){say('Opslag niet beschikbaar: er kan niets bewaard worden.','err');return}
+  if(!ready){say('Even wachten, de stock wordt nog geladen…','err');return}
+  if(busy){say('Vorige scan wordt nog bewaard, scan opnieuw.','err');return}
+  const p=prods.get(code);
+  const step=mode==='snel'?1:Math.max(1,parseInt($('#step').value,10)||1);
+  if(mode==='opname'){openForm(code,p);return}
+  if(!p&&(mode==='in'||mode==='snel')&&fromCat(code)){const c=fromCat(code);await change({code,...c,qty:0},step,'nieuw',c.name);return}
+  if(!p){openForm(code,null,mode==='uit'?0:step);if(mode==='uit')say('Onbekende barcode '+code+'. Maak het product eerst aan.','err');return}
+  const d=mode==='uit'?-step:step;
+  if(p.qty+d<0){say(p.name+': maar '+p.qty+' in stock, kan er geen '+step+' af halen.','err');beep(false);return}
+  await change(p,p.qty+d,mode==='snel'?'in':mode);
+}
+
+async function change(p,qty,m,name){
+  busy=true;
+  const before={...p};const next={code:p.code,name:name??p.name,qty,updated:Date.now()};for(const k of ['brand','model','size','rrp','cost'])if(p[k]!=null&&p[k]!=='')next[k]=p[k];
+  try{
+    await db.collection('products').doc(idOf(p.code)).set(next);prods.set(p.code,{...next,created:true});
+    const delta=qty-(before.qty||0);let mref=null;
+    if(delta!==0||!before.created)mref=await db.collection('moves').add({code:p.code,name:next.name,delta,qty,mode:m,t:Date.now()});
+    last={before:before.created?clean(before):null,code:p.code,mref};
+    const sign=delta>0?'+'+delta:String(delta);
+    say(next.name+': '+(delta?sign+' → ':'')+qty+' in stock','ok',true);beep(true);flash(p.code);
+  }catch(e){say(errText(e),'err');beep(false)}
+  finally{busy=false}
+}
+
+$('#undo').addEventListener('click',async()=>{
+  if(!last||busy)return;busy=true;
+  try{
+    const ref=db.collection('products').doc(idOf(last.code));
+    if(last.before)await ref.set(last.before);else await ref.delete();
+    if(last.mref)await last.mref.delete();
+    say('Laatste actie ongedaan gemaakt.','ok');last=null;
+  }catch(e){say(errText(e),'err')}finally{busy=false;focusScan()}
+});
+
+function clean(p){const o={code:p.code,name:p.name,qty:p.qty,updated:p.updated};for(const k of ['brand','model','size','rrp','cost'])if(p[k]!=null&&p[k]!=='')o[k]=p[k];return o}
+function openForm(code,p,qty){
+  const c=p?null:fromCat(code);
+  form={code,p,c};
+  $('#form').hidden=false;
+  $('#ft').textContent=p?'Hertellen of aanpassen':'Nieuw product';
+  const info=p||c;
+  $('#fc').textContent='Barcode '+code+(p?' · nu '+p.qty+' in stock':'')+(c?' · gevonden in productlijst '+c.brand:'')+(info&&info.rrp!=null?' · adviesprijs '+eur(info.rrp):'')+(info&&info.cost!=null?' · aankoop '+eur(info.cost):'');
+  $('#fn').value=p?p.name:(c?c.name:'');
+  $('#fq').value=p?p.qty:(qty??'');
+  $('#fd').hidden=!p;
+  if(!p&&mode!=='uit')say(c?'Gevonden in productlijst: '+c.name+'. Geef het getelde aantal.':'Barcode '+code+' staat niet in de productlijst. Geef naam en aantal.','');
+  const ff=(p||c)?$('#fq'):$('#fn');ff.focus();ff.select();
+}
+function closeForm(){form=null;$('#form').hidden=true}
+$('#fx').addEventListener('click',()=>{closeForm();say('Geannuleerd.','');focusScan()});
+$('#fn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(mode==='snel'&&form&&!form.p&&$('#fq').value)$('#form').requestSubmit();else{$('#fq').focus();$('#fq').select()}}});
+$('#form').addEventListener('keydown',e=>{if(e.key==='Escape'){closeForm();focusScan()}});
+$('#form').addEventListener('submit',async e=>{
+  e.preventDefault();if(!form||busy)return;
+  const name=$('#fn').value.trim(),qty=parseInt($('#fq').value,10);
+  if(!name){$('#fn').focus();return}
+  if(!(qty>=0)){$('#fq').focus();return}
+  const f=form;closeForm();
+  await change(f.p||{code:f.code,...(f.c||{}),name,qty:0},qty,f.p?'correctie':'nieuw',name);
+  focusScan();
+});
+$('#fd').addEventListener('click',async()=>{
+  if(!form?.p)return;const b=$('#fd');
+  if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Zeker verwijderen?';setTimeout(()=>{b.dataset.sure='';b.textContent='Verwijderen'},4000);return}
+  const p=form.p;closeForm();b.dataset.sure='';b.textContent='Verwijderen';
+  try{await db.collection('products').doc(idOf(p.code)).delete();await db.collection('moves').add({code:p.code,name:p.name,delta:-p.qty,qty:0,mode:'verwijderd',t:Date.now()});last={before:clean(p),code:p.code,mref:null};say(p.name+' verwijderd.','ok',true)}
+  catch(e){say(errText(e),'err')}
+  focusScan();
+});
+
+
+// Live camera (alleen in de losstaande versie)
+let cam=null,camL='',camT=0,camCool=0,zxb=null;
+function loadZxb(){return zxb||(zxb=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js';s.onload=()=>ok(window.ZXingBrowser);s.onerror=()=>{zxb=null;no(new Error('lib'))};document.head.appendChild(s)}))}
+async function camStart(before){
+  if(cam)return;const w=$('#camw');before.parentNode.insertBefore(w,before);w.hidden=false;$('#camt').textContent='Camera starten…';
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();$('#oc').blur();
+  try{
+    const Z=await loadZxb();const rd=new Z.BrowserMultiFormatReader(undefined,{delayBetweenScanAttempts:100,delayBetweenScanSuccess:100});
+    cam=await rd.decodeFromConstraints({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}},$('#vid'),r=>{if(r)onCam(r.getText())});
+    $('#camt').textContent='Richt de rode lijn op een barcode';
+  }catch(e){cam=null;w.hidden=true;const m='Camera start niet. Geef in Safari toestemming voor de camera (aA-menu › Website-instellingen).';if(ov)ovLast(m,'','err');else say(m,'err')}
+}
+function camStop(){if(cam){try{cam.stop()}catch(_){}cam=null}$('#camw').hidden=true}
+function onCam(t){
+  const now=Date.now();
+  if(t===camL&&now-camT<1500){camT=now;return}
+  if(now<camCool||form)return;
+  camL=t;camT=now;camCool=now+800;
+  const w=$('#camw');w.classList.add('hit');setTimeout(()=>w.classList.remove('hit'),350);
+  if(navigator.vibrate)navigator.vibrate(40);
+  if(ov){const c=norm(t);ov.hist.push(c);enq({code:c,d:1})}else handle(t);
+}
+$('#camon').addEventListener('click',()=>cam?camStop():camStart($('#mh')));
+$('#ocam').addEventListener('click',()=>cam?camStop():camStart($('#olast')));
+$('#camx').addEventListener('click',camStop);
+addEventListener('hashchange',camStop);
+
+// Stockopname: doorlopend scannen
+let ov=null,oq=[],orun=false,ovEndWait=null;
+function mk(p,qty){const n={code:p.code,name:p.name,qty,updated:Date.now()};for(const k of ['brand','model','size','rrp','cost'])if(p[k]!=null&&p[k]!=='')n[k]=p[k];return n}
+const keepFocus=()=>{if(ov&&$('#camw').hidden&&document.activeElement!==$('#oc'))$('#oc').focus({preventScroll:true})};
+$('#ostart').addEventListener('click',()=>{
+  if(!db){say('Opslag niet beschikbaar: er kan niets bewaard worden.','err');return}
+  if(!ready){say('Even wachten, de stock wordt nog geladen…','err');return}
+  closeForm();last=null;$('#undo').hidden=true;
+  ov={id:'s'+Date.now().toString(36),items:new Map(),n:0,hist:[]};
+  $('#ov').hidden=false;$('#oc').value='';$('#olast').className='olast';$('#olast').textContent='Scan je eerste barcode. Het scanveld blijft actief, je hoeft niets aan te klikken.';renderOv();$('#oc').focus();
+});
+$('#oc').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=$('#oc').value.trim();$('#oc').value='';if(v){ov.hist.push(norm(v));enq({code:norm(v),d:1})}}});
+$('#oc').addEventListener('blur',()=>setTimeout(keepFocus,80));
+document.addEventListener('visibilitychange',()=>setTimeout(keepFocus,80));
+$('#oundo').addEventListener('click',()=>{const c=ov&&ov.hist.pop();if(c)enq({code:c,d:-1});keepFocus()});
+$('#odone').addEventListener('click',async()=>{
+  if(!ov)return;$('#odone').disabled=true;
+  while(orun||oq.length)await new Promise(r=>setTimeout(r,100));
+  camStop();const s=ov;ov=null;$('#ov').hidden=true;$('#odone').disabled=false;
+  const unk=[...s.items.values()].filter(i=>i.unk).length;
+  say('Stockopname klaar: '+s.n+' scans, '+s.items.size+' producten'+(unk?', '+unk+' onbekend. Geef die een naam via Bewerk.':'.'),'ok');
+  if(unk){$('#q').value='Onbekend';$('#z').checked=true;location.hash='stock'}else focusScan();
+});
+function enq(op){oq.push(op);pump()}
+async function pump(){if(orun)return;orun=true;while(oq.length){const op=oq.shift();try{await scanOne(op)}catch(e){ovLast(errText(e),'','err');beep(false)}}orun=false}
+async function scanOne({code,d}){
+  if(!ov)return;
+  let p=prods.get(code),unk=false;
+  if(!p){if(d<0)return;const c=fromCat(code);if(c)p={code,...c,qty:0};else{p={code,name:'Onbekend '+code,qty:0};unk=true}}
+  else unk=p.name.startsWith('Onbekend ');
+  const qty=Math.max(0,p.qty+d),next=mk(p,qty);
+  await db.collection('products').doc(idOf(code)).set(next);prods.set(code,{...next,created:true});
+  const it=ov.items.get(code)||{code,n:0,unk};it.n+=d;it.name=next.name;it.qty=qty;ov.items.delete(code);ov.n+=d;
+  const mref=db.collection('moves').doc(ov.id+'_'+idOf(code));
+  if(it.n>0){ov.items.set(code,it);await mref.set({code,name:next.name,delta:it.n,qty,mode:'stockopname',t:Date.now()})}else await mref.delete();
+  if(d<0)ovLast('Ongedaan: '+next.name,'nu '+qty+' in stock','');
+  else if(unk)ovLast('Onbekende barcode '+code,'Bewaard als "Onbekend", geef het achteraf een naam · '+it.n+'× gescand','unk');
+  else ovLast(next.name,'+1 · nu '+qty+' in stock'+(next.size?' · maat '+next.size:''),'ok');
+  beep(d>0&&!unk);renderOv();render();
+}
+function ovLast(t,sub,cls){const el=$('#olast');el.className='olast '+cls;el.textContent=t;if(sub){const sm=document.createElement('small');sm.textContent=sub;el.appendChild(sm)}}
+function renderOv(){
+  if(!ov)return;
+  const items=[...ov.items.values()].reverse(),unk=items.filter(i=>i.unk).length;
+  $('#on').textContent=ov.n+' scans · '+items.length+' producten'+(unk?' · '+unk+' onbekend':'');
+  $('#ol').innerHTML=items.map(i=>`<li><span class="${i.unk?'u':''}">${esc(i.name)}</span><b>${esc(i.n)}× · stock ${esc(i.qty)}</b></li>`).join('');
+  $('#oundo').disabled=!ov.hist.length;
+}
+
+// Tabel
+const views=['scannen','stock','productlijst'];let view='scannen',catN=150;
+function show(v){if(!views.includes(v))v='scannen';view=v;views.forEach(x=>$('#v-'+x).hidden=x!==v);document.querySelectorAll('.tabs a').forEach(a=>a.setAttribute('aria-current',a.hash==='#'+v?'page':'false'));render();if(v==='scannen')focusScan()}
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+$('#ostart').addEventListener('click',()=>{camStop();if(ov&&matchMedia('(pointer:coarse)').matches)camStart($('#olast'))});
+['#q','#fb','#so','#z'].forEach(id=>$(id).addEventListener(id==='#q'?'input':'change',render));
+['#q2','#fb2','#fm2','#fs2'].forEach(id=>$(id).addEventListener(id==='#q2'?'input':'change',()=>{catN=150;if(id==='#fb2')$('#fm2').value='';render()}));
+$('#more').addEventListener('click',()=>{catN+=300;render()});
+function rowAct(e){
+  const b=e.target.closest('button');if(!b||busy)return;const code=b.closest('tr').dataset.code;const p=prods.get(code);
+  if(b.dataset.a==='e'||b.dataset.a==='t'){openForm(code,p||null);return}
+  if(!p)return;const d=b.dataset.a==='+'?1:-1;if(p.qty+d<0)return;change(p,p.qty+d,d>0?'in':'uit')
+}
+$('#tb').addEventListener('click',rowAct);$('#tc').addEventListener('click',rowAct);
+const opts=(sel,vals,all)=>{const el=$(sel),cur=el.value;el.innerHTML=`<option value="">${esc(all)}</option>`+vals.map(v=>`<option>${esc(v)}</option>`).join('');el.value=vals.includes(cur)?cur:''};
+const has=(p,q)=>!q||[p.name,p.code,p.size,p.brand,p.model].some(x=>x&&String(x).toLowerCase().includes(q));
+const cmp=(a,b)=>a.localeCompare(b,'nl',{numeric:true});
+function allItems(){
+  const m=new Map();
+  for(const [code,c] of Object.entries(CAT))m.set(code,{code,name:c[0],brand:c[1],model:c[2],size:c[3],rrp:c[4],cost:c[5]});
+  for(const p of prods.values())m.set(p.code,{...(m.get(p.code)||{}),...p,brand:p.brand||(m.get(p.code)||{}).brand||'Eigen'});
+  return [...m.values()];
+}
+function render(){
+  const all=[...prods.values()];
+  $('#tp').textContent=all.length;
+  $('#ts').textContent=all.reduce((s,p)=>s+(p.qty||0),0);
+  const cv=all.reduce((s,p)=>s+(p.cost!=null?p.cost*p.qty:0),0);$('#tv').textContent=cv?eur(cv):'–';
+  if(view==='stock'){
+    opts('#fb',[...new Set(all.map(p=>p.brand||'Eigen'))].sort(cmp),'Alle merken');
+    const q=$('#q').value.trim().toLowerCase(),fb=$('#fb').value,z=$('#z').checked,so=$('#so').value;
+    const val=p=>p.cost!=null?p.cost*p.qty:0;
+    const list=all.filter(p=>(z||p.qty>0)&&(!fb||(p.brand||'Eigen')===fb)&&has(p,q));
+    const sorts={name:(a,b)=>cmp(a.name,b.name),'qty-':(a,b)=>b.qty-a.qty||cmp(a.name,b.name),qty:(a,b)=>a.qty-b.qty||cmp(a.name,b.name),'val-':(a,b)=>val(b)-val(a)||cmp(a.name,b.name),'upd-':(a,b)=>(b.updated||0)-(a.updated||0)};
+    list.sort(sorts[so]||sorts.name);
+    $('#tb').innerHTML=list.map(p=>`<tr data-code="${esc(p.code)}" class="${p.qty<=0?'zero':''}"><td data-l="Product">${esc(p.name)}</td><td data-l="Merk">${esc(p.brand||'Eigen')}</td><td class="c" data-l="Barcode">${esc(p.code)}</td><td class="n" data-l="Stock">${esc(p.qty)}</td><td class="r" data-l="Adviesprijs">${esc(eur(p.rrp))}</td><td class="r" data-l="Waarde">${esc(eur(p.cost!=null?p.cost*p.qty:null))}</td><td class="a" data-l=""><button data-a="-" aria-label="Eén eraf">−</button> <button data-a="+" aria-label="Eén erbij">+</button> <button data-a="e">Bewerk</button></td></tr>`).join('');
+    const st=list.reduce((s,p)=>s+p.qty,0),sv=list.reduce((s,p)=>s+val(p),0);
+    $('#ss').innerHTML=`<b>${list.length}</b> producten · <b>${st}</b> stuks`+(sv?` · aankoopwaarde <b>${esc(eur(sv))}</b>`:'');
+    $('#te').hidden=list.length>0;$('#te').textContent=all.length?'Niets gevonden met deze filters.':'Nog geen stock. Ga naar Scannen om te beginnen.';
+  }
+  if(view==='productlijst'){
+    const items=allItems();
+    opts('#fb2',[...new Set(items.map(p=>p.brand))].sort(cmp),'Alle merken');
+    const fb=$('#fb2').value;
+    opts('#fm2',[...new Set(items.filter(p=>!fb||p.brand===fb).map(p=>p.model).filter(Boolean))].sort(cmp),'Alle modellen');
+    const q=$('#q2').value.trim().toLowerCase(),fm=$('#fm2').value,fs=$('#fs2').value;
+    const list=items.filter(p=>(!fb||p.brand===fb)&&(!fm||p.model===fm)&&(fs!=='in'||p.qty>0)&&(fs!=='out'||!(p.qty>0))&&has(p,q)).sort((a,b)=>cmp(a.brand||'',b.brand||'')||cmp(a.name,b.name));
+    $('#tc').innerHTML=list.slice(0,catN).map(p=>`<tr data-code="${esc(p.code)}"><td data-l="Product">${esc(p.name)}</td><td data-l="Merk">${esc(p.brand)}</td><td data-l="Maat">${esc(p.size)}</td><td class="c" data-l="Barcode">${esc(p.code)}</td><td class="r" data-l="Adviesprijs">${esc(eur(p.rrp))}</td><td class="r" data-l="Aankoop">${esc(eur(p.cost))}</td><td class="r ${p.qty>0?'in':'no'}" data-l="In stock">${p.qty!=null?esc(p.qty):'–'}</td><td class="a" data-l=""><button data-a="t">${prods.has(p.code)?'Bewerk':'Tel'}</button></td></tr>`).join('');
+    const ins=list.filter(p=>p.qty>0).length;
+    $('#s2').innerHTML=`<b>${list.length}</b> producten in de lijst · <b>${ins}</b> daarvan in stock`+(list.length>catN?` · eerste ${catN} getoond`:'');
+    $('#more').hidden=list.length<=catN;$('#ce').hidden=list.length>0;
+  }
+}
+function flash(code){requestAnimationFrame(()=>{for(const r of $('#tb').rows)if(r.dataset.code===code){r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash')}})}
+const ml={stockopname:'stockopname',nieuw:'nieuw',correctie:'hertelling',in:'erbij',uit:'eraf',verwijderd:'verwijderd'};
+function renderLog(){
+  $('#lg').innerHTML=moves.map(m=>{const d=m.delta>0?'+'+m.delta:String(m.delta);const t=new Date(m.t);return `<li><span>${esc(m.name)}<small>${esc(ml[m.mode]||m.mode)} · ${t.toLocaleDateString('nl-BE')} ${t.toLocaleTimeString('nl-BE',{hour:'2-digit',minute:'2-digit'})}</small></span><span class="d ${m.delta>0?'p':m.delta<0?'m':''}">${esc(d)}<small>stock ${esc(m.qty)}</small></span></li>`}).join('');
+  $('#le').hidden=moves.length>0;
+}
+
+// Export
+const num=v=>v==null?'':String(v).replace('.',',');
+function rows(){return [...prods.values()].sort((a,b)=>a.name.localeCompare(b.name,'nl')).map(p=>[p.name,p.code,p.brand,p.size,p.qty,num(p.rrp),num(p.cost)])}
+$('#dl').addEventListener('click',async()=>{
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const csv='﻿'+[['Naam','Barcode','Merk','Maat','Stock','Adviesprijs','Aankoopprijs'],...rows()].map(r=>r.map(q).join(';')).join('\r\n');
+  const d=new Date(),n='stock-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.csv';
+  if(!dl){say('Downloaden kan hier niet, gebruik Kopieer als tabel.','err');return}
+  try{await dl.save({filename:n,data:csv});say('CSV klaar: '+n,'ok')}catch(e){say('Download niet gelukt of geweigerd.','err')}
+});
+$('#cp').addEventListener('click',async()=>{
+  const t=[['Naam','Barcode','Merk','Maat','Stock','Adviesprijs','Aankoopprijs'],...rows()].map(r=>r.join('\t')).join('\n');
+  try{await navigator.clipboard.writeText(t);say('Tabel gekopieerd, plak in Excel of Sheets.','ok')}catch(e){say('Kopiëren werd geweigerd door de browser.','err')}
+});
+
+// Foto van barcode
+let zx=null;
+function loadZx(){return zx||(zx=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=()=>ok(window.ZXing);s.onerror=()=>{zx=null;no(new Error('lib'))};document.head.appendChild(s)}))}
+$('#cam').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  say('Barcode lezen uit foto…','');
+  const url=URL.createObjectURL(f);let code=null;
+  try{
+    if('BarcodeDetector' in window){try{const img=await createImageBitmap(f);const r=await new BarcodeDetector().detect(img);if(r[0])code=r[0].rawValue}catch(_){}}
+    if(!code){const Z=await loadZx();const h=new Map();h.set(Z.DecodeHintType.TRY_HARDER,true);const r=await new Z.BrowserMultiFormatReader(h).decodeFromImageUrl(url);code=r.getText()}
+  }catch(_){}
+  URL.revokeObjectURL(url);
+  if(code)handle(code);else{say('Geen barcode gevonden op de foto. Probeer dichterbij en scherp, of typ de code.','err');beep(false)}
+});
+
+// Geluid
+let ac=null;
+function beep(ok){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=ok?1200:220;g.gain.value=.08;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+(ok?.08:.3))}catch(_){}}
+
+function errText(e){const c=e&&e.code;if(c==='quota_exceeded')return 'Opslag is vol: '+(e.message||'');if(c==='invalid_argument')return 'Je hebt geen schrijfrechten op deze stock.';return 'Bewaren mislukt, probeer opnieuw.'}
+
+show(location.hash.slice(1));renderLog();
+(async()=>{
+  db=await claude.use('db');
+  dl=await claude.use('downloads');
+  if(!db){const b=$('#banner');b.style.display='block';b.textContent='De opslag is niet bereikbaar (niet aangemeld of geen toegang). Scans worden niet bewaard.';say('Opslag niet beschikbaar.','err');return}
+  const tm=setTimeout(()=>{if(!ready)say('De stock is nog niet bereikbaar. Controleer je verbinding.','err')},10000);
+  db.collection('products').onSnapshot(s=>{
+    prods=new Map(s.docs.map(d=>{const v=d.data();return [v.code,{code:String(v.code),name:String(v.name||''),qty:Number(v.qty)||0,updated:v.updated,brand:v.brand?String(v.brand):'',model:v.model?String(v.model):'',size:v.size?String(v.size):'',rrp:typeof v.rrp==='number'?v.rrp:null,cost:typeof v.cost==='number'?v.cost:null,created:true}]}));
+    render();
+    if(!s.metadata.fromCache&&!ready){ready=true;clearTimeout(tm);say(prods.size?'Klaar om te scannen.':'Klaar. Scan je eerste barcode.','');focusScan()}
+  },e=>{clearTimeout(tm);say('Stock kon niet geladen worden.','err')});
+  db.collection('moves').orderBy('t','desc').limit(40).onSnapshot(s=>{moves=s.docs.map(d=>d.data());renderLog()},()=>{});
+})();
+}
+</script>
+</body>
+</html>
